@@ -122,12 +122,15 @@ export const onINP = (
   let cleanupPending = false;
 
   /**
-   * Adds new LoAF entries to the `pendingLoAFs` list.
+   * Adds new LoAF entries to the `pendingLoAFs` list, keeping it sorted by
+   * `startTime` since browsers can report long animation frames out of order.
    */
   const handleLoAFEntries = (
     entries: PerformanceLongAnimationFrameTiming[],
   ) => {
-    pendingLoAFs = pendingLoAFs.concat(entries);
+    pendingLoAFs = pendingLoAFs
+      .concat(entries)
+      .sort((a, b) => a.startTime - b.startTime);
     queueCleanup();
   };
 
