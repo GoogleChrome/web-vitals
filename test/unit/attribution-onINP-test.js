@@ -562,4 +562,180 @@ describe('INP attribution subparts', () => {
       value,
     );
   });
+
+  it('attributes LoAF entries when long animation frames arrive out of startTime order', async () => {
+    const reports = [];
+    onINP((metric) => reports.push(metric), {reportAllChanges: true});
+
+    const loafObserver = observers.find((o) =>
+      o.types.includes('long-animation-frame'),
+    );
+    const eventObserver = observers.find((o) => o.types.includes('event'));
+
+    // Later timer frame (1499) arrives before the interaction's frame (1247).
+    loafObserver.cb({
+      getEntries: () => [
+        loafEntry({startTime: 463, duration: 120}),
+        loafEntry({startTime: 914, duration: 120}),
+        loafEntry({startTime: 1499, duration: 120}),
+      ],
+    });
+    loafObserver.cb({
+      getEntries: () => [
+        loafEntry({
+          startTime: 1247,
+          duration: 256,
+          renderStart: 1498,
+          styleAndLayoutStart: 1500,
+          scripts: [
+            {
+              startTime: 1248,
+              duration: 249,
+              forcedStyleAndLayoutDuration: 0,
+            },
+          ],
+        }),
+        loafEntry({startTime: 1814, duration: 120}),
+      ],
+    });
+    eventObserver.cb({
+      getEntries: () => [
+        eventEntry({
+          name: 'click',
+          startTime: 1245,
+          duration: 264,
+          processingStart: 1248,
+          processingEnd: 1497,
+          interactionId: 7001,
+        }),
+      ],
+    });
+
+    await flush();
+
+    assert.strictEqual(reports.length, 1);
+    const {attribution: a, value} = reports[0];
+    assert.strictEqual(a.longAnimationFrameEntries.length, 1);
+    assert.strictEqual(a.longAnimationFrameEntries[0].startTime, 1247);
+    assert.strictEqual(a.totalScriptDuration, 249);
+    assert.strictEqual(a.totalStyleAndLayoutDuration, 3);
+    assert.strictEqual(a.totalPaintDuration, 6);
+    assert.strictEqual(
+      a.totalScriptDuration +
+        a.totalStyleAndLayoutDuration +
+        a.totalPaintDuration +
+        a.totalUnattributedDuration,
+      value,
+    );
+  });
+
+  it('orders intersecting LoAF entries by startTime and computes totalPaintDuration from the last frame', async () => {
+    const reports = [];
+    onINP((metric) => reports.push(metric), {reportAllChanges: true});
+
+    const loafObserver = observers.find((o) =>
+      o.types.includes('long-animation-frame'),
+    );
+    const eventObserver = observers.find((o) => o.types.includes('event'));
+
+    // Interaction spans two LoAFs delivered in reverse startTime order.
+    loafObserver.cb({
+      getEntries: () => [
+        loafEntry({
+          startTime: 1100,
+          duration: 100,
+          renderStart: 1170,
+          styleAndLayoutStart: 1180,
+        }),
+        loafEntry({
+          startTime: 1000,
+          duration: 100,
+          renderStart: 0,
+          styleAndLayoutStart: 0,
+          scripts: [
+            {
+              startTime: 1010,
+              duration: 80,
+              forcedStyleAndLayoutDuration: 10,
+            },
+          ],
+        }),
+      ],
+    });
+    eventObserver.cb({
+      getEntries: () => [
+        eventEntry({
+          name: 'pointerdown',
+          startTime: 1000,
+          duration: 216,
+          processingStart: 1100,
+          processingEnd: 1150,
+          interactionId: 7002,
+        }),
+      ],
+    });
+
+    await flush();
+
+    assert.strictEqual(reports.length, 1);
+    const {attribution: a, value} = reports[0];
+    assert.deepStrictEqual(
+      a.longAnimationFrameEntries.map((e) => e.startTime),
+      [1000, 1100],
+    );
+    assert.strictEqual(a.totalScriptDuration, 70);
+    assert.strictEqual(a.totalStyleAndLayoutDuration, 30);
+    assert.strictEqual(a.totalPaintDuration, 16);
+    assert.strictEqual(a.totalUnattributedDuration, 100);
+    assert.strictEqual(
+      a.totalScriptDuration +
+        a.totalStyleAndLayoutDuration +
+        a.totalPaintDuration +
+        a.totalUnattributedDuration,
+      value,
+    );
+  });
+
+  it('retains the most recent frames by startTime when capping pendingLoAFs after out-of-order delivery', async () => {
+    const reports = [];
+    onINP((metric) => reports.push(metric), {reportAllChanges: true});
+
+    const loafObserver = observers.find((o) =>
+      o.types.includes('long-animation-frame'),
+    );
+    const eventObserver = observers.find((o) => o.types.includes('event'));
+
+    // Emit 14 recent LoAFs followed by a late-arriving older frame (500).
+    const loafs = Array.from({length: 14}, (_, i) =>
+      loafEntry({
+        startTime: 1000 + i * 100,
+        duration: 80,
+      }),
+    );
+    loafs.push(loafEntry({startTime: 500, duration: 80}));
+
+    loafObserver.cb({getEntries: () => loafs});
+    await flush();
+
+    eventObserver.cb({
+      getEntries: () => [
+        eventEntry({
+          name: 'pointerdown',
+          startTime: 400,
+          duration: 2100,
+          processingStart: 450,
+          processingEnd: 2500,
+          interactionId: 7003,
+        }),
+      ],
+    });
+
+    await flush();
+
+    assert.strictEqual(reports.length, 1);
+    const {attribution: a} = reports[0];
+    assert.strictEqual(a.longAnimationFrameEntries.length, 10);
+    assert.strictEqual(a.longAnimationFrameEntries[0].startTime, 1400);
+    assert.strictEqual(a.longAnimationFrameEntries.at(-1).startTime, 2300);
+  });
 });
