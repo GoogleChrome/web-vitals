@@ -114,7 +114,7 @@ declare global {
     prototype: PerformanceSoftNavigation;
   };
 
-  // https://w3c.github.io/long-animation-frame/#sec-PerformanceLongAnimationFrameTiming
+  // https://w3c.github.io/long-animation-frames/#sec-PerformanceScriptTiming
   export type ScriptInvokerType =
     | 'classic-script'
     | 'module-script'
@@ -123,11 +123,11 @@ declare global {
     | 'resolve-promise'
     | 'reject-promise';
 
-  // https://w3c.github.io/long-animation-frame/#sec-PerformanceLongAnimationFrameTiming
+  // https://w3c.github.io/long-animation-frames/#sec-PerformanceScriptTiming
   export type ScriptWindowAttribution =
     'self' | 'descendant' | 'ancestor' | 'same-page' | 'other';
 
-  // https://w3c.github.io/long-animation-frame/#sec-PerformanceLongAnimationFrameTiming
+  // https://w3c.github.io/long-animation-frames/#sec-PerformanceScriptTiming
   interface PerformanceScriptTiming extends PerformanceEntry {
     /* Overloading PerformanceEntry */
     readonly startTime: DOMHighResTimeStamp;
@@ -147,7 +147,7 @@ declare global {
     readonly windowAttribution: ScriptWindowAttribution;
   }
 
-  // https://w3c.github.io/long-animation-frame/#sec-PerformanceLongAnimationFrameTiming
+  // https://w3c.github.io/long-animation-frames/#sec-PerformanceLongAnimationFrameTiming
   interface PerformanceLongAnimationFrameTiming extends PerformanceEntry {
     readonly startTime: DOMHighResTimeStamp;
     readonly duration: DOMHighResTimeStamp;
