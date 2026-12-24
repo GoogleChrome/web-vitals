@@ -95,13 +95,17 @@ export const onCLS = (
         );
       };
 
-      const updateAndReportMetric = (forceReport: boolean = false) => {
+      const updateMetric = () => {
         // If the current session value is larger than the current CLS value,
         // update CLS and the entries contributing to it.
         if (layoutShiftManager._sessionValue > metric.value) {
           metric.value = layoutShiftManager._sessionValue;
           metric.entries = layoutShiftManager._sessionEntries;
         }
+      };
+
+      const updateAndReportMetric = (forceReport: boolean = false) => {
+        updateMetric();
         report(forceReport);
       };
 
@@ -125,6 +129,7 @@ export const onCLS = (
             continue;
           }
           layoutShiftManager._processEntry(entry as LayoutShift);
+          updateMetric();
         }
 
         updateAndReportMetric();

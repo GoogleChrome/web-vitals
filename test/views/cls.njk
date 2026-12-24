@@ -17,7 +17,77 @@
 
 {% block content %}
   <h1 elementtiming="main-heading">CLS Test</h1>
-  {% if noLayoutShifts %}
+  {% if lateSessionWindow %}
+    <div id="late-shift-spacers"></div>
+    <p id="late-shift-target">This text shifts by different amounts.</p>
+    <script>
+      self.__lateCLSExpected = new Promise((resolve) => {
+        const entries = [];
+        const observer = new PerformanceObserver((list) => {
+          entries.push(...list.getEntries());
+        });
+        observer.observe({type: 'layout-shift', buffered: true});
+
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const largeSpacer = document.createElement('div');
+            largeSpacer.style.height = '300px';
+            document.getElementById('late-shift-spacers').append(largeSpacer);
+
+            setTimeout(() => {
+              const smallSpacer = document.createElement('div');
+              smallSpacer.style.height = '10px';
+              document.getElementById('late-shift-spacers').append(smallSpacer);
+
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  entries.push(...observer.takeRecords());
+                  observer.disconnect();
+
+                  let sessionValue = 0;
+                  let sessionEntries = [];
+                  let value = 0;
+                  let maxEntries = [];
+                  for (const entry of entries) {
+                    if (entry.hadRecentInput) continue;
+
+                    const firstEntry = sessionEntries[0];
+                    const lastEntry = sessionEntries.at(-1);
+                    if (
+                      sessionValue &&
+                      entry.startTime - lastEntry.startTime < 1000 &&
+                      entry.startTime - firstEntry.startTime < 5000
+                    ) {
+                      sessionValue += entry.value;
+                      sessionEntries.push(entry);
+                    } else {
+                      sessionValue = entry.value;
+                      sessionEntries = [entry];
+                    }
+
+                    if (sessionValue > value) {
+                      value = sessionValue;
+                      maxEntries = [...sessionEntries];
+                    }
+                  }
+
+                  resolve({
+                    value,
+                    entries: maxEntries.map(({startTime, value}) => ({
+                      startTime,
+                      value,
+                    })),
+                    lastEntryValue: entries.at(-1).value,
+                  });
+                });
+              });
+            }, 1100);
+          });
+        });
+      });
+      self.__readyPromises.push(self.__lateCLSExpected);
+    </script>
+  {% elif noLayoutShifts %}
     <p id="p1">This text does not shift.</p>
   {% else %}
     <p id="p2">

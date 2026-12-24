@@ -179,6 +179,36 @@ describe('onCLS()', async function () {
     assert.match(cls.navigationType, /navigate|reload/);
   });
 
+  for (const reportAllChanges of [false, true]) {
+    it(`reports the largest session window if loaded late (reportAllChanges === ${reportAllChanges})`, async function () {
+      if (!browserSupportsCLS) this.skip();
+
+      const query = new URLSearchParams({
+        lazyLoad: '1',
+        lateSessionWindow: '1',
+        reportAllChanges: reportAllChanges ? '1' : '',
+      });
+      await navigateTo(`/test/cls?${query}`, {readyState: 'complete'});
+
+      const expected = await browser.executeAsync(async (done) => {
+        done(await self.__lateCLSExpected);
+      });
+      await stubVisibilityChange('hidden');
+
+      // Both shifts were delivered as one buffered batch, so there should be
+      // only one report even when all changes are requested.
+      await beaconCountIs(1);
+
+      const [cls] = await getBeacons();
+      assert.strictEqual(cls.value, expected.value);
+      assert(cls.value > expected.lastEntryValue);
+      assert.deepStrictEqual(
+        cls.entries.map(({startTime, value}) => ({startTime, value})),
+        expected.entries,
+      );
+    });
+  }
+
   it('resets the session after timeout or gap elapses', async function () {
     if (!browserSupportsCLS) this.skip();
 
