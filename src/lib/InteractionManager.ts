@@ -54,6 +54,12 @@ export class InteractionManager {
    */
   _longestInteractionMap: Map<number, Interaction> = new Map();
 
+  // Attribution shares a manager with its own onINP call via cloned opts.
+  // Read that call's current queue without moving or copying its entries.
+  _getPendingEntries?: () => (
+    PerformanceEventTiming | PerformanceSoftNavigation
+  )[];
+
   _onBeforeProcessingEntry?: (entry: PerformanceEventTiming) => void;
 
   _onAfterProcessingINPCandidate?: (interaction: Interaction) => void;
