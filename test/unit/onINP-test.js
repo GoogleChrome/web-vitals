@@ -217,7 +217,17 @@ const setup = async (t, attribution, {idleAPI = true} = {}) => {
     });
   };
 
-  return {start, reports, deliver, runIdle, setVisibility, dispatch, entry};
+  return {
+    onINP,
+    observers,
+    start,
+    reports,
+    deliver,
+    runIdle,
+    setVisibility,
+    dispatch,
+    entry,
+  };
 };
 
 for (const attribution of [false, true]) {
@@ -429,3 +439,39 @@ for (const attribution of [false, true]) {
     },
   );
 }
+
+describe('onINP shared opts (standard)', () => {
+  it('does not starve a second listener when both share opts across a soft navigation', async (t) => {
+    const h = await setup(t, false);
+    const sharedOpts = {reportAllChanges: true, reportSoftNavs: true};
+    const reports1 = [];
+    const reports2 = [];
+    h.onINP((metric) => reports1.push(metric), sharedOpts);
+    h.onINP((metric) => reports2.push(metric), sharedOpts);
+
+    const eventObservers = h.observers.filter((o) => o.types.includes('event'));
+    const batch = [
+      h.entry({startTime: 1000, duration: 120, interactionId: 1}),
+      {
+        entryType: 'soft-navigation',
+        name: 'https://example.com/next',
+        startTime: 1200,
+        duration: 0,
+        navigationId: 2,
+        interactionId: 2,
+      },
+    ];
+    await h.deliver(eventObservers[0], batch);
+    await h.deliver(eventObservers[1], batch);
+    h.runIdle();
+
+    assert.deepStrictEqual(
+      reports1.map((m) => [m.navigationType, m.value]),
+      [['navigate', 120]],
+    );
+    assert.deepStrictEqual(
+      reports2.map((m) => [m.navigationType, m.value]),
+      [['navigate', 120]],
+    );
+  });
+});

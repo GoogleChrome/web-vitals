@@ -221,11 +221,25 @@ export const onINP = (
     // Queue cleanup of entries that are not part of any INP candidates.
     if (!cleanupPending) {
       cleanupPending = true;
-      whenIdleOrHidden(cleanupEntries);
+      // Keep frames across one idle turn and protect events waiting in the
+      // shared queue so cleanup cannot evict them before processing runs.
+      // Keep the original array since later deliveries may insert older frames.
+      const frames = pendingLoAFs;
+      whenIdleOrHidden(() =>
+        whenIdleOrHidden(() => {
+          // Defer hidden cleanups to the next task so buffered or batched
+          // event entries are processed before LoAFs are pruned.
+          if (document.visibilityState === 'hidden') {
+            setTimeout(() => cleanupEntries(frames));
+          } else {
+            cleanupEntries(frames);
+          }
+        }),
+      );
     }
   };
 
-  const cleanupEntries = () => {
+  const cleanupEntries = (frames: typeof pendingLoAFs) => {
     // Create a set of entries groups that are part of the longest
     // interactions (for faster lookup below).
     const longestInteractionGroups = new Set(
@@ -251,29 +265,48 @@ export const onINP = (
     const intersectingLoAFs: Set<PerformanceLongAnimationFrameTiming> =
       new Set();
 
-    for (const group of pendingEntriesGroups) {
-      const loafs = getIntersectingLoAFs(group.startTime, group.processingEnd);
-      for (const loaf of loafs) {
+    const protectLoAFs = (
+      start: DOMHighResTimeStamp,
+      end: DOMHighResTimeStamp,
+    ) => {
+      for (const loaf of getIntersectingLoAFs(start, end)) {
         intersectingLoAFs.add(loaf);
+      }
+    };
+
+    for (const group of pendingEntriesGroups) {
+      protectLoAFs(group.startTime, group.processingEnd);
+    }
+
+    // Events waiting for idle processing do not have a group yet.
+    for (const entry of interactionManager._getPendingEntries?.() ?? []) {
+      if ('processingEnd' in entry) {
+        protectLoAFs(
+          entry.startTime,
+          Math.max(entry.processingEnd, entry.startTime + entry.duration),
+        );
       }
     }
 
     // Clean up the `pendingLoAFs` list so it doesn't grow endlessly.
     // Keep all LoAFs that either:
     // 1) Intersect with one of the above pending entries groups, OR
-    // 2) Occurred more recently than the most recently processed event entry
-    //    and are part of the most recent set of frames (which is
-    //    determined by checking if the index in the list is within
-    //    `MAX_PENDING_FRAMES` of the list's length).
-    const minLoAFIndexToKeep = pendingLoAFs.length - MAX_PENDING_FRAMES;
+    // 2) Are recent enough to match a future event, OR
+    // 3) Arrived or shifted position while waiting for event processing.
+    const minLoAFIndexToKeep = frames.length - MAX_PENDING_FRAMES;
+    const receivedMoreLoAFs = pendingLoAFs !== frames;
     pendingLoAFs = pendingLoAFs.filter((loaf, i) => {
       return (
+        frames[i] !== loaf ||
         intersectingLoAFs.has(loaf) ||
         (i >= minLoAFIndexToKeep && loaf.startTime > latestProcessingEnd)
       );
     });
 
     cleanupPending = false;
+    if (receivedMoreLoAFs) {
+      queueCleanup();
+    }
   };
 
   interactionManager._onBeforeProcessingEntry = groupEntriesByRenderTime;
@@ -502,9 +535,21 @@ export const onINP = (
   };
 
   // Start observing LoAF entries for attribution.
-  observe(['long-animation-frame'], handleLoAFEntries, opts);
+  const loafPO = observe(['long-animation-frame'], handleLoAFEntries, opts);
 
   unattributedOnINP((metric: INPMetric) => {
+    // Drain any buffered LoAF records synchronously before attributing so
+    // reports triggered before the observer callback runs (e.g. a listener
+    // registered in a capture-phase visibilitychange handler) see them.
+    let loafRecords: PerformanceEntryList | undefined;
+    try {
+      loafRecords = loafPO?.takeRecords?.();
+    } catch {
+      // Do nothing.
+    }
+    if (loafRecords?.length) {
+      handleLoAFEntries(loafRecords as PerformanceLongAnimationFrameTiming[]);
+    }
     onReport(attributeINP(metric));
   }, opts);
 };

@@ -149,6 +149,7 @@ export const onINP = (
 
     let pendingEntries: (PerformanceEventTiming | PerformanceSoftNavigation)[] =
       [];
+    interactionManager._getPendingEntries = () => pendingEntries;
     let idleQueued = false;
 
     const processPendingEntries = (forceReport = false) => {
