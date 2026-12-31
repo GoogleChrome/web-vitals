@@ -71,10 +71,20 @@ export const onCLS = (
     started = true;
     softNavPO?.disconnect();
     fcpGatePO?.disconnect();
-    let metric = firstSoftNav
-      ? initMetric('CLS', 0, 'soft-navigation', firstSoftNav.navigationId,
-        firstSoftNav.interactionId, firstSoftNav.name, firstSoftNav.startTime)
-      : initMetric('CLS', 0);
+    let metric: CLSMetric;
+    if (firstSoftNav) {
+      metric = initMetric(
+        'CLS',
+        0,
+        'soft-navigation',
+        firstSoftNav.navigationId,
+        firstSoftNav.interactionId,
+        firstSoftNav.name,
+        firstSoftNav.startTime,
+      );
+    } else {
+      metric = initMetric('CLS', 0);
+    }
     let report: ReturnType<typeof bindReporter>;
 
     const layoutShiftManager = initUnique(opts, LayoutShiftManager);
@@ -130,11 +140,16 @@ export const onCLS = (
       entries: (LayoutShift | PerformanceSoftNavigation)[],
     ) => {
       for (const entry of entries) {
-        if (firstSoftNav && (
-          entry.startTime + entry.duration < firstSoftNav.startTime + firstSoftNav.duration ||
-            (entry.entryType === 'soft-navigation' && entry.startTime === firstSoftNav.startTime &&
-              (entry as PerformanceSoftNavigation).navigationId === firstSoftNav.navigationId)
-        )) continue;
+        if (
+          firstSoftNav &&
+          (entry.startTime + entry.duration <
+            firstSoftNav.startTime + firstSoftNav.duration ||
+            (entry.entryType === 'soft-navigation' &&
+              entry.startTime === firstSoftNav.startTime &&
+              (entry as PerformanceSoftNavigation).navigationId ===
+                firstSoftNav.navigationId))
+        )
+          continue;
         if (entry.entryType === 'soft-navigation') {
           handleSoftNavEntry(entry as PerformanceSoftNavigation);
           continue;
@@ -160,7 +175,7 @@ export const onCLS = (
 
       visibilityWatcher.onHidden(() => {
         handleEntries(
-            po.takeRecords() as [LayoutShift | PerformanceSoftNavigation],
+          po.takeRecords() as [LayoutShift | PerformanceSoftNavigation],
         );
         report(true);
       });
@@ -193,7 +208,8 @@ export const onCLS = (
     let rejectedFCP = visibilityWatcher.firstHiddenTime === 0;
     let firstSoftNav: PerformanceSoftNavigation | undefined;
     const trySoftStart = () => {
-      if (!cancelledSoftBootstrap && rejectedFCP && firstSoftNav) start(firstSoftNav);
+      if (!cancelledSoftBootstrap && rejectedFCP && firstSoftNav)
+        start(firstSoftNav);
     };
     softNavPO = observe(['soft-navigation'], (entries) => {
       if (!firstSoftNav) firstSoftNav = entries[0];
@@ -201,7 +217,9 @@ export const onCLS = (
     });
     if (!rejectedFCP) {
       fcpGatePO = observe(['paint'], (entries) => {
-        const fcp = entries.find((entry) => entry.name === 'first-contentful-paint');
+        const fcp = entries.find(
+          (entry) => entry.name === 'first-contentful-paint',
+        );
         if (fcp && !cancelledSoftBootstrap) {
           rejectedFCP = fcp.startTime >= visibilityWatcher.firstHiddenTime;
           fcpGatePO?.disconnect();
