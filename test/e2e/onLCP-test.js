@@ -422,8 +422,12 @@ describe('onLCP()', async function () {
     assert.strictEqual(lcp1.value, lcp1.delta);
     assert.strictEqual(lcp1.rating, 'good');
     assert.strictEqual(lcp1.entries.length, 1);
-    // See Firefox bug - https://bugzilla.mozilla.org/show_bug.cgi?id=1977827
-    if (browser.capabilities.browserName !== 'firefox') {
+    // Fixed in Firefox 161; retain the guard for earlier versions.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1977827
+    if (
+      browser.capabilities.browserName !== 'firefox' ||
+      Number.parseInt(browser.capabilities.browserVersion, 10) >= 161
+    ) {
       assert.strictEqual(
         lcp1.entries[0].element,
         '[object HTMLHeadingElement]',
@@ -449,8 +453,12 @@ describe('onLCP()', async function () {
     assert.strictEqual(lcp.value, lcp.delta);
     assert.strictEqual(lcp.rating, 'good');
     assert.strictEqual(lcp.entries.length, 1);
-    // See Firefox bug - https://bugzilla.mozilla.org/show_bug.cgi?id=1977827
-    if (browser.capabilities.browserName !== 'firefox') {
+    // Fixed in Firefox 161; retain the guard for earlier versions.
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1977827
+    if (
+      browser.capabilities.browserName !== 'firefox' ||
+      Number.parseInt(browser.capabilities.browserVersion, 10) >= 161
+    ) {
       assert.strictEqual(lcp.entries[0].element, '[object HTMLHeadingElement]');
     }
     assert.match(lcp.navigationType, /navigate|reload/);
